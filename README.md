@@ -1,3 +1,18 @@
+# Credit Card Fraud Detection – Capstone Project
+
+## Results at a Glance
+
+| | |
+|---|---|
+| **Data** | 1,852,394 simulated card transactions (Jan 2019 – Dec 2020), 0.52% fraud |
+| **Final model** | Random Forest with ADASYN oversampling |
+| **Fraud caught (test-set recall)** | **95%** of fraudulent transactions on unseen data |
+| **ROC-AUC (test set)** | **0.95** |
+| **Monthly fraud cost** | **$213,462 → $15,083** after deployment |
+| **Estimated savings** | **~$198,380 per month (~93% reduction)** |
+
+**Key design choice:** the model is tuned for recall rather than precision. Precision on the fraud class is about 8%, so roughly 1 in 12 flagged transactions is actually fraud. That trade-off is deliberate. A false alarm costs the bank only a $1.5 SMS / call-centre verification, while a missed fraud costs the full transaction amount (about $531 on average). Catching 95% of frauds outweighs the cost of the extra checks by a wide margin. See the [Results](#results) section for details.
+
 # Problem Statement
 In the banking industry, detecting credit card fraud using machine learning is not just a trend; it is a necessity for banks, as they need to put proactive monitoring and fraud prevention mechanisms in place. Machine learning helps these institutions reduce time-consuming manual reviews, costly chargebacks and fees, and denial of legitimate transactions.
 
@@ -55,3 +70,65 @@ Cost incurred due to these fraudulent transactions left undetected by the model 
 Therefore, the cost incurred per month after the model is built and deployed = 1.5*TF + Average amount per fraudulent transaction * FN
 Final savings = Cost incurred before - Cost incurred after.
 Thus, the cost incurred now is due to the left out fraudulent transactions that the model fails to detect and the installation cost of the second level authentication service. Hence, the total savings for the bank would be the difference of costs incurred after and before the model deployment.
+
+# Results
+
+## Approach
+
+1. **Data preparation:** parsed timestamps and date of birth, derived `age`, `trans_month` and customer–merchant `distance`, and dropped identifiers and PII (card number, name, street, zip, transaction ID).
+2. **Feature engineering:** gender encoding, one-hot encoding of the 14 merchant categories, and a `PowerTransformer` to reduce skew.
+3. **Class imbalance:** oversampled the training set with **ADASYN**. The test set (555,719 transactions) was left untouched so the evaluation reflects real-world class balance.
+4. **Model comparison:** Logistic Regression → Decision Tree → Random Forest → Random Forest with ADASYN.
+
+## Model Comparison (fraud class)
+
+| Model | Evaluated on | Precision | Recall | ROC-AUC |
+|---|---|---|---|---|
+| Logistic Regression | Train | 0.01 | 0.00 | 0.50 |
+| Decision Tree | Train | 0.80 | 0.68 | 0.90 |
+| Random Forest | Train | 0.91 | 0.51 | 0.95 |
+| **Random Forest + ADASYN (final)** | **Test (unseen)** | **0.08** | **0.95** | **0.95** |
+
+Without oversampling, the models missed most frauds (recall of 0.51 or below). The final model catches 95% of them on unseen data.
+
+**Test-set confusion matrix (final model):**
+
+| | Predicted legit | Predicted fraud |
+|---|---|---|
+| **Actual legit** | 530,911 | 22,663 |
+| **Actual fraud** | 116 | 2,029 |
+
+**Top predictive features:** transaction amount (`amt`, ~74% of importance), followed by transaction month, online shopping and grocery categories, and customer age.
+
+## Cost-Benefit Analysis
+
+| Metric | Value |
+|---|---|
+| Average transactions per month | 77,183 |
+| Average fraudulent transactions per month | 402 |
+| Average amount per fraudulent transaction | $531 |
+| **Monthly cost before model** (402 × $531) | **$213,462** |
+| Transactions flagged by model per month (TF) | 4,037 |
+| Verification cost (TF × $1.5) | $6,055.5 |
+| Frauds missed per month (FN) | 18 |
+| Cost of missed frauds (FN × $531) | $9,027 |
+| **Monthly cost after model** | **$15,082.5** |
+| **Monthly savings** | **$198,379.5 (~93%)** |
+
+Full workings are in `Cost+Benefit+Analysis.xlsx`, and the modelling is in `CapstoneProject.ipynb`.
+
+## Recommendations for the Bank
+
+- **Deploy with second-layer verification.** Low precision is affordable because each verification costs $1.5, compared with an average fraud loss of $531.
+- **Reduce false alarms next.** Tune the decision threshold, or try gradient-boosting models, to cut the ~22.7K false flags on the test set without losing recall. This lowers verification cost and customer friction.
+- **Prioritise high-value and online transactions.** Transaction amount and online/shopping categories carry the most fraud signal.
+- **Monitor for drift.** Retrain periodically, since fraud patterns shift over time and with seasonality (December volumes roughly double).
+
+## Repository Contents
+
+| File | Description |
+|---|---|
+| `CapstoneProject.ipynb` | Data preparation, modelling, evaluation and cost-benefit calculations |
+| `Structured  EDA ML Credit Card Fraud Detection Project .ipynb` | Detailed exploratory data analysis and visualisations |
+| `Cost+Benefit+Analysis.xlsx` | Cost-benefit workings |
+| `Credit Card Fraud Detection .pdf` | Project presentation |
